@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Turing Machine Binary Calculator</title>
+  <style>
+/* =========================================================
+   CYBERPUNK ARCADE THEME  -  only CSS, no HTML changes
+   ========================================================= */
+:root {
+  --void: #05010f;
+  --panel: #0e0624;
+  --neon-pink: #ff2bd6;
+  --neon-cyan: #00f5ff;
+  --neon-lime: #9dff00;
+  --neon-yellow: #fff200;
+  --neon-orange: #ff7a00;
+  --neon-purple: #9b30ff;
+  --text: #f2eaff;
+  --dim: #9a8fc7;
+  --mono: Consolas, "Courier New", monospace;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--mono);
+  color: var(--text);
+  background-color: var(--void);
+  /* glowing sun + moving neon grid floor */
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 43, 214, 0.45), transparent 55%),
+    radial-gradient(ellipse at 50% 100%, rgba(0, 245, 255, 0.25), transparent 50%),
+    linear-gradient(rgba(155, 48, 255, 0.18) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(155, 48, 255, 0.18) 1px, transparent 1px);
+  background-size: auto, auto, 44px 44px, 44px 44px;
+  background-attachment: fixed;
+  animation: gridMove 8s linear infinite;
+}
+@keyframes gridMove { to { background-position: 0 0, 0 0, 0 44px, 44px 0; } }
+
+/* scanlines over everything */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 3px);
+  z-index: 50;
+}
+
+/* ---------- Header ---------- */
+header { text-align: center; padding: 40px 16px 14px; }
+header h1 {
+  margin: 0;
+  font-size: clamp(1.6rem, 5vw, 3rem);
+  text-transform: uppercase;
+  letter-spacing: 6px;
+  color: #fff;
+  text-shadow:
+    0 0 6px #fff,
+    0 0 18px var(--neon-pink),
+    0 0 40px var(--neon-pink),
+    4px 4px 0 var(--neon-cyan);
+  animation: flicker 5s infinite;
+}
+header p {
+  display: inline-block;
+  margin: 14px 0 0;
+  padding: 6px 16px;
+  color: var(--neon-cyan);
+  border: 1px dashed var(--neon-cyan);
+  text-shadow: 0 0 8px var(--neon-cyan);
+}
+@keyframes flicker {
+  0%, 92%, 96%, 100% { opacity: 1; }
+  94% { opacity: 0.55; }
+  98% { opacity: 0.8; }
+}
+
+main { max-width: 1000px; margin: 0 auto; padding: 18px 16px 50px; }
+
+/* ---------- Panels: neon-bordered terminal windows ---------- */
+.panel {
+  position: relative;
+  background: var(--panel);
+  border: 2px solid var(--neon-purple);
+  border-radius: 4px;
+  padding: 26px 20px 20px;
+  margin-bottom: 26px;
+  box-shadow: 0 0 22px rgba(155, 48, 255, 0.55), inset 0 0 28px rgba(155, 48, 255, 0.15);
+}
+/* a different neon colour for each panel */
+.panel:nth-of-type(1) { border-color: var(--neon-cyan);   box-shadow: 0 0 22px rgba(0, 245, 255, 0.5), inset 0 0 28px rgba(0, 245, 255, 0.12); }
+.panel:nth-of-type(2) { border-color: var(--neon-pink);   box-shadow: 0 0 22px rgba(255, 43, 214, 0.55), inset 0 0 28px rgba(255, 43, 214, 0.12); }
+.panel:nth-of-type(3) { border-color: var(--neon-lime);   box-shadow: 0 0 22px rgba(157, 255, 0, 0.45), inset 0 0 28px rgba(157, 255, 0, 0.1); }
+.panel:nth-of-type(4) { border-color: var(--neon-yellow); box-shadow: 0 0 22px rgba(255, 242, 0, 0.4), inset 0 0 28px rgba(255, 242, 0, 0.08); }
+.panel:nth-of-type(5) { border-color: var(--neon-orange); box-shadow: 0 0 22px rgba(255, 122, 0, 0.5), inset 0 0 28px rgba(255, 122, 0, 0.1); }
+
+/* title tab on the border */
+.panel h2 {
+  position: absolute;
+  top: -15px;
+  left: 18px;
+  margin: 0;
+  padding: 2px 14px;
+  background: var(--void);
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 3px;
+  color: var(--neon-yellow);
+  text-shadow: 0 0 10px var(--neon-yellow);
+  border: 2px solid currentColor;
+}
+.panel h2 + * { margin-top: 8px; }
+
+/* ---------- Controls ---------- */
+.controls { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; }
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: var(--neon-cyan);
+}
+
+input, select {
+  font: inherit;
+  padding: 10px 12px;
+  color: var(--neon-lime);
+  background: #000;
+  border: 2px solid var(--neon-cyan);
+  border-radius: 0;
+  box-shadow: 0 0 10px rgba(0, 245, 255, 0.4);
+}
+input:not([type]), input[type="text"] {
+  width: 140px;
+  font-size: 1.15rem;
+  letter-spacing: 4px;
+  text-shadow: 0 0 8px var(--neon-lime);
+}
+select { cursor: pointer; font-weight: 700; }
+input[type="range"] { padding: 0; accent-color: var(--neon-pink); box-shadow: none; border: 0; }
+
+/* chunky arcade buttons with a hard shadow that "presses down" */
+button {
+  font: inherit;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  padding: 10px 18px;
+  color: #000;
+  background: var(--neon-pink);
+  border: 2px solid #fff;
+  border-radius: 0;
+  cursor: pointer;
+  box-shadow: 5px 5px 0 #fff, 0 0 18px var(--neon-pink);
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+button:hover { filter: brightness(1.2); }
+button:active { transform: translate(5px, 5px); box-shadow: 0 0 18px var(--neon-pink); }
+#load  { background: var(--neon-cyan);   box-shadow: 5px 5px 0 #fff, 0 0 18px var(--neon-cyan); }
+#run   { background: var(--neon-lime);   box-shadow: 5px 5px 0 #fff, 0 0 18px var(--neon-lime); }
+#end   { background: var(--neon-orange); box-shadow: 5px 5px 0 #fff, 0 0 18px var(--neon-orange); }
+#next  { background: var(--neon-yellow); box-shadow: 5px 5px 0 #fff, 0 0 18px var(--neon-yellow); }
+#back, #reset { background: var(--neon-purple); color: #fff; box-shadow: 5px 5px 0 #fff, 0 0 18px var(--neon-purple); }
+#test  { background: var(--neon-cyan);   box-shadow: 5px 5px 0 #fff, 0 0 18px var(--neon-cyan); }
+#load:active, #run:active, #end:active, #next:active, #back:active, #reset:active, #test:active { box-shadow: none; }
+
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px dashed var(--neon-yellow); outline-offset: 3px; }
+#error { color: #ff3b6b; font-weight: 800; text-shadow: 0 0 8px #ff3b6b; }
+
+/* ---------- The TAPE ---------- */
+#tape {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 44px 8px 18px;
+  scrollbar-color: var(--neon-pink) #000;
+}
+.cell {
+  position: relative;
+  flex: 0 0 54px;
+  height: 66px;
+  display: grid;
+  place-items: center;
+  font: 800 1.8rem var(--mono);
+  background: #000;
+  border: 3px solid var(--dim);
+  color: var(--dim);
+  transition: transform 0.15s, background 0.15s;
+}
+/* little index tick under each cell */
+.cell::after {
+  content: "";
+  position: absolute;
+  bottom: -9px;
+  width: 2px;
+  height: 7px;
+  background: var(--dim);
+}
+.cell[data-s="0"] { color: var(--neon-cyan);   border-color: var(--neon-cyan);   text-shadow: 0 0 10px var(--neon-cyan);   box-shadow: 0 0 10px rgba(0, 245, 255, 0.4); }
+.cell[data-s="1"] { color: var(--neon-lime);   border-color: var(--neon-lime);   text-shadow: 0 0 10px var(--neon-lime);   box-shadow: 0 0 10px rgba(157, 255, 0, 0.4); }
+.cell[data-s="a"] { color: #000; background: var(--neon-pink);   border-color: #fff; box-shadow: 0 0 14px var(--neon-pink); }
+.cell[data-s="b"] { color: #000; background: var(--neon-yellow); border-color: #fff; box-shadow: 0 0 14px var(--neon-yellow); }
+.cell[data-s="x"] { color: #5d4d8f; background: #170c36; border-color: #3b2a73; text-decoration: line-through; }
+.cell[data-s="#"] { color: #fff; background: var(--neon-purple); border-color: #fff; box-shadow: 0 0 16px var(--neon-purple); }
+.cell[data-s="_"] { color: #4a3f73; border: 3px dashed #3b2a73; }
+
+/* the head: a glowing scanner frame with a bouncing label */
+.cell.head {
+  z-index: 2;
+  transform: scale(1.18);
+  border-color: #fff;
+  outline: 3px solid var(--neon-orange);
+  outline-offset: 4px;
+  animation: scan 0.9s ease-in-out infinite alternate;
+}
+.cell.head::before {
+  content: "▼ HEAD";
+  position: absolute;
+  top: -34px;
+  padding: 1px 8px;
+  font: 800 0.7rem var(--mono);
+  letter-spacing: 2px;
+  color: #000;
+  background: var(--neon-orange);
+  box-shadow: 0 0 12px var(--neon-orange);
+  white-space: nowrap;
+  animation: bob 0.9s ease-in-out infinite alternate;
+}
+@keyframes scan {
+  from { box-shadow: 0 0 10px var(--neon-orange), 0 0 30px rgba(255, 122, 0, 0.6); }
+  to   { box-shadow: 0 0 22px var(--neon-yellow), 0 0 50px rgba(255, 242, 0, 0.8); }
+}
+@keyframes bob { to { transform: translateY(-5px); } }
+
+/* ---------- Status "HUD" ---------- */
+.status { display: flex; flex-wrap: wrap; gap: 14px; margin: 16px 0; }
+.status div {
+  padding: 8px 16px;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: var(--dim);
+  background: #000;
+  border-left: 5px solid var(--neon-pink);
+}
+.status b { display: block; font-size: 1.15rem; letter-spacing: 1px; color: var(--neon-pink); text-shadow: 0 0 10px var(--neon-pink); }
+.status div:nth-child(2) { border-color: var(--neon-lime); }
+.status div:nth-child(2) b { color: var(--neon-lime); text-shadow: 0 0 10px var(--neon-lime); }
+.status div:nth-child(3) { border-color: var(--neon-cyan); }
+.status div:nth-child(3) b { color: var(--neon-cyan); text-shadow: 0 0 10px var(--neon-cyan); }
+.status #step, .status #total { display: inline; }
+
+.buttons { display: flex; flex-wrap: wrap; gap: 18px; align-items: end; }
+
+/* the big RESULT banner */
+#result {
+  margin: 24px 0 0;
+  min-height: 1.6em;
+  font-size: 1.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 3px;
+  color: var(--neon-lime);
+  text-shadow: 0 0 8px var(--neon-lime), 0 0 26px var(--neon-lime);
+}
+#result:not(:empty) {
+  padding: 10px 16px;
+  border: 2px solid var(--neon-lime);
+  background: rgba(157, 255, 0, 0.08);
+  animation: flicker 3s infinite;
+}
+
+/* ---------- Log, tables ---------- */
+pre {
+  margin: 0;
+  min-height: 5em;
+  padding: 14px 16px;
+  overflow-x: auto;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--neon-lime);
+  background: #000;
+  border: 1px solid var(--neon-lime);
+  text-shadow: 0 0 6px rgba(157, 255, 0, 0.7);
+}
+pre::before { content: "> "; color: var(--neon-pink); }
+
+details summary { cursor: pointer; margin-top: 10px; color: var(--neon-cyan); font-weight: 800; letter-spacing: 1px; }
+details summary:hover { text-shadow: 0 0 10px var(--neon-cyan); }
+
+.scroll { max-height: 340px; overflow: auto; margin-top: 12px; border: 1px solid var(--neon-purple); scrollbar-color: var(--neon-pink) #000; }
+table { border-collapse: collapse; width: 100%; font-size: 0.85rem; background: #000; }
+th, td { padding: 7px 12px; text-align: left; border-bottom: 1px solid #2a1a5c; }
+th { position: sticky; top: 0; color: #000; background: var(--neon-cyan); text-transform: uppercase; letter-spacing: 2px; }
+tr:nth-child(even) td { background: rgba(155, 48, 255, 0.1); }
+tr:hover td { background: rgba(255, 43, 214, 0.2); }
+td.pass { color: var(--neon-lime); font-weight: 800; text-shadow: 0 0 8px var(--neon-lime); }
+td.fail { color: #ff3b6b; font-weight: 800; text-shadow: 0 0 8px #ff3b6b; }
+
+.note { font-size: 0.85rem; line-height: 1.6; color: var(--dim); border-left: 3px solid var(--neon-orange); padding-left: 12px; }
+#formal { line-height: 1.9; color: var(--neon-yellow); text-shadow: 0 0 6px rgba(255, 242, 0, 0.5); }
+
+/* ---------- Small screens + accessibility ---------- */
+@media (max-width: 600px) {
+  header h1 { letter-spacing: 2px; }
+  .cell { flex-basis: 44px; height: 54px; font-size: 1.4rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { animation: none !important; transition: none !important; }
+}
+
+</style>
+</head>
+<body>
+  <header>
+    <h1>Turing Machine Binary Calculator</h1>
+    <p>Add, subtract, multiply and divide binary numbers, one tape move at a time.</p>
+  </header>
+
+  <main>
+    <!-- 1. INPUT -->
+    <section class="panel controls">
+      <label>A <input id="a" value="101" maxlength="6" placeholder="binary"></label>
+      <label>Operation
+        <select id="op">
+          <option value="add">A + B</option>
+          <option value="sub">A − B</option>
+          <option value="mul">A × B</option>
+          <option value="div">A ÷ B</option>
+        </select>
+      </label>
+      <label>B <input id="b" value="11" maxlength="6" placeholder="binary"></label>
+      <button id="load">Load</button>
+      <span id="error"></span>
+    </section>
+
+    <!-- 2. TAPE VISUALISATION -->
+    <section class="panel">
+      <div id="tape"></div>
+      <div class="status">
+        <div>State: <b id="state">-</b></div>
+        <div>Step: <b id="step">0</b> / <b id="total">0</b></div>
+        <div>Phase: <b id="label">-</b></div>
+      </div>
+      <div class="buttons">
+        <button id="back">◀ Back</button>
+        <button id="next">Step ▶</button>
+        <button id="run">Run</button>
+        <button id="end">Skip to end</button>
+        <button id="reset">Reset</button>
+        <label>Speed <input type="range" id="speed" min="1" max="100" value="60"></label>
+      </div>
+      <p id="result"></p>
+    </section>
+
+    <!-- 3. LOG -->
+    <section class="panel">
+      <h2>Last transitions used</h2>
+      <pre id="log">Load an input to begin.</pre>
+    </section>
+
+    <!-- 4. FORMAL MODEL -->
+    <section class="panel">
+      <h2>Mathematical model</h2>
+      <p id="formal"></p>
+      <details>
+        <summary>Show transition function δ</summary>
+        <div class="scroll"><table id="delta"></table></div>
+      </details>
+      <p class="note">
+        Add and subtract run directly on the tape. Multiply is repeated shift-and-add (the adder machine
+        runs once for every 1 bit of B). Divide is repeated subtraction (the subtractor machine runs until
+        it rejects because of a borrow).
+      </p>
+    </section>
+
+    <!-- 5. TEST CASES -->
+    <section class="panel">
+      <h2>Test cases</h2>
+      <button id="test">Run all tests</button>
+      <div class="scroll"><table id="tests"></table></div>
+    </section>
+  </main>
+
+  <script>
+/* =====================================================================
+   TURING MACHINE BINARY ARITHMETIC
+   ---------------------------------------------------------------------
+   Tape layout:   _ A A A # B B B _      (A and B have the same length)
+   The machine reads B from right to left, adds/subtracts each bit into
+   the matching bit of A, and keeps the carry/borrow in its STATE.
+
+   Tape symbols (Gamma):
+     0 1   = unprocessed bits
+     a b   = processed bits of A  (a = result 0, b = result 1)
+     x     = processed bit of B
+     #     = separator,  _ = blank
+   ===================================================================== */
+
+/* ---------- 1. BUILD THE TRANSITION FUNCTION (delta) ---------- */
+// State names:  R<c>  = go right to the end of the tape, carry = c
+//               S<c>  = search the rightmost unprocessed bit of B
+//               LB<c><d> = go left through B to '#'   (carry c, B-bit d)
+//               LA<c><d> = go left through A to the rightmost unprocessed bit
+//               CL = clean up (a->0, b->1),  HALT = accept,  REJECT = overflow/borrow
+function buildTM(op) {
+  const t = {};
+  const rule = (s, sym, ns, w, m) => { t[s + "," + sym] = { s, sym, ns, w, m }; };
+
+  // Given carry/borrow c, bit d of B and bit of A -> [result bit, new carry/borrow]
+  const calc = (c, d, bit) => {
+    if (op === "add") { const x = c + d + bit; return [x % 2, x > 1 ? 1 : 0]; }
+    const x = bit - d - c;                      // subtraction
+    return x < 0 ? [x + 2, 1] : [x, 0];
+  };
+
+  for (const c of [0, 1]) {
+    for (const s of "01ab#x") rule("R" + c, s, "R" + c, s, "R");   // move right
+    rule("R" + c, "_", "S" + c, "_", "L");                           // hit blank, turn back
+
+    rule("S" + c, "x", "S" + c, "x", "L");                           // skip finished B bits
+    rule("S" + c, "#", c ? "REJECT" : "CL", "#", "L");               // B finished
+
+    for (const d of [0, 1]) {
+      const LB = "LB" + c + d, LA = "LA" + c + d;
+      rule("S" + c, d, LB, "x", "L");                                // read B bit, mark it x
+      for (const s of "01x") rule(LB, s, LB, s, "L");                // walk left through B
+      rule(LB, "#", LA, "#", "L");                                   // cross the separator
+      for (const s of "ab") rule(LA, s, LA, s, "L");                 // skip finished A bits
+      for (const bit of [0, 1]) {                                    // found the A bit: compute
+        const [r, nc] = calc(c, d, bit);
+        rule(LA, bit, "R" + nc, r ? "b" : "a", "R");
+      }
+    }
+  }
+  rule("CL", "a", "CL", "0", "L");
+  rule("CL", "b", "CL", "1", "L");
+  rule("CL", "_", "HALT", "_", "R");
+  return t;
+}
+
+const TABLES = { add: buildTM("add"), sub: buildTM("sub") };
+
+/* ---------- 2. RUN ONE TURING MACHINE AND RECORD EVERY STEP ---------- */
+function runTM(ctx, op, a, b, label) {
+  const table = TABLES[op];
+  const tape = ("_" + a + "#" + b + "_").split("");
+  let head = 1, state = "R0";
+
+  const snap = (rule) =>
+    ctx.frames.push({ tape: tape.join(""), head, state, label, step: ctx.steps, rule });
+
+  snap("Start configuration");
+  while (state !== "HALT" && state !== "REJECT") {
+    const sym = tape[head];
+    const r = table[state + "," + sym];
+    if (!r) { state = "REJECT"; break; }
+    tape[head] = r.w;
+    head += r.m === "R" ? 1 : -1;
+    const old = state;
+    state = r.ns;
+    ctx.steps++;
+    snap("δ(" + old + ", " + sym + ") = (" + r.ns + ", " + r.w + ", " + r.m + ")");
+  }
+  return { ok: state === "HALT", result: tape.slice(1, 1 + a.length).join("") };
+}
+
+/* ---------- 3. THE FOUR OPERATIONS ---------- */
+const pad = (s, n) => s.padStart(n, "0");
+const strip = (s) => s.replace(/^0+(?=.)/, "");
+
+function compute(op, a, b) {
+  const ctx = { frames: [], steps: 0 };
+  let answer;
+
+  if (op === "add" || op === "sub") {
+    const n = Math.max(a.length, b.length) + 1;            // extra bit avoids overflow
+    const r = runTM(ctx, op, pad(a, n), pad(b, n), op === "add" ? "Addition" : "Subtraction");
+    answer = r.ok ? strip(r.result) : "Negative result (A < B)";
+
+  } else if (op === "mul") {
+    // shift-and-add: for every 1 bit in B, add (A shifted left) to the result
+    const W = a.length + b.length + 1;
+    let R = pad("0", W);
+    for (let i = 0; i < b.length; i++) {
+      if (b[b.length - 1 - i] === "1") {
+        R = runTM(ctx, "add", R, pad(a + "0".repeat(i), W), "Multiply: add A shifted by " + i).result;
+      }
+    }
+    answer = strip(R);
+
+  } else {
+    // repeated subtraction: keep subtracting B until the machine rejects (borrow)
+    if (/^0+$/.test(b)) return { error: "Division by zero is not allowed." };
+    const n = Math.max(a.length, b.length) + 1;
+    let R = pad(a, n), q = 0;
+    while (true) {
+      const r = runTM(ctx, "sub", R, pad(b, n), "Divide: subtraction #" + (q + 1));
+      if (!r.ok) break;
+      R = r.result;
+      q++;
+    }
+    answer = "Quotient = " + q.toString(2) + ", Remainder = " + strip(R);
+  }
+  return { frames: ctx.frames, steps: ctx.steps, answer };
+}
+
+/* ---------- 4. USER INTERFACE ---------- */
+const $ = (id) => document.getElementById(id);
+let frames = [], pos = 0, answer = "", timer = null;
+
+function readInputs() {
+  const a = $("a").value.trim(), b = $("b").value.trim();
+  if (!/^[01]{1,6}$/.test(a) || !/^[01]{1,6}$/.test(b)) {
+    $("error").textContent = "Enter binary numbers (only 0 and 1, up to 6 bits).";
+    return null;
+  }
+  $("error").textContent = "";
+  return { a, b, op: $("op").value };
+}
+
+function load() {
+  stop();
+  const inp = readInputs();
+  if (!inp) return;
+  const r = compute(inp.op, inp.a, inp.b);
+  if (r.error) { $("error").textContent = r.error; return; }
+  frames = r.frames; answer = r.answer; pos = 0;
+  $("total").textContent = r.steps;
+  showFormal(inp.op);
+  show();
+}
+
+function show() {
+  if (!frames.length) return;
+  const f = frames[pos];
+
+  $("tape").innerHTML = f.tape.split("").map((ch, i) => {
+    let cls = "cell";
+    if (ch === "_") cls += " blank";
+    if (ch === "#") cls += " sep";
+    if ("abx".includes(ch)) cls += " done";
+    if (i === f.head) cls += " head";
+    return '<div class="' + cls + '" data-s="' + ch + '">' + ch + "</div>";
+  }).join("");
+  const h = document.querySelector(".cell.head");
+  if (h) h.scrollIntoView({ inline: "center", block: "nearest" });
+
+  $("state").textContent = f.state;
+  $("step").textContent = f.step;
+  $("label").textContent = f.label;
+  $("log").textContent = frames.slice(Math.max(0, pos - 6), pos + 1).map((x) => x.rule).join("\n");
+  $("result").textContent = pos === frames.length - 1 ? "Result: " + answer : "";
+}
+
+function next() { if (pos < frames.length - 1) { pos++; show(); } else stop(); }
+function back() { if (pos > 0) { pos--; show(); } }
+function stop() { clearInterval(timer); timer = null; $("run").textContent = "Run"; }
+function run() {
+  if (timer) return stop();
+  if (!frames.length) load();
+  $("run").textContent = "Pause";
+  timer = setInterval(next, 1010 - $("speed").value * 10);
+}
+
+/* ---------- 5. SHOW THE FORMAL MODEL ---------- */
+function showFormal(op) {
+  const table = TABLES[op === "mul" ? "add" : op === "div" ? "sub" : op];
+  const rules = Object.values(table);
+  const states = [...new Set(rules.flatMap((r) => [r.s, r.ns]))];
+  $("formal").innerHTML =
+    "M = (Q, Σ, Γ, δ, q0, B, F)<br>" +
+    "Q = {" + states.join(", ") + "}<br>" +
+    "Σ = {0, 1, #}  &nbsp; Γ = {0, 1, a, b, x, #, _}<br>" +
+    "q0 = R0 &nbsp; B = _ &nbsp; F = {HALT}  (REJECT = overflow or borrow)<br>" +
+    "δ has " + rules.length + " rules (open the table below).";
+  $("delta").innerHTML =
+    "<tr><th>State</th><th>Read</th><th>Next state</th><th>Write</th><th>Move</th></tr>" +
+    rules.map((r) => "<tr><td>" + [r.s, r.sym, r.ns, r.w, r.m].join("</td><td>") + "</td></tr>").join("");
+}
+
+/* ---------- 6. TEST CASES ---------- */
+const TESTS = [
+  ["add", "101", "11"], ["add", "0", "0"], ["add", "111", "1"], ["add", "1111", "1"], ["add", "110", "110"],
+  ["sub", "101", "11"], ["sub", "100", "100"], ["sub", "1000", "1"], ["sub", "11", "101"], ["sub", "1", "0"],
+  ["mul", "11", "10"], ["mul", "101", "0"], ["mul", "111", "111"], ["mul", "1", "1"], ["mul", "1010", "11"],
+  ["div", "1010", "11"], ["div", "110", "110"], ["div", "11", "101"], ["div", "1111", "10"], ["div", "100", "1"]
+];
+const SYMBOL = { add: "+", sub: "−", mul: "×", div: "÷" };
+
+function expected(op, x, y) {
+  if (op === "add") return (x + y).toString(2);
+  if (op === "sub") return x >= y ? (x - y).toString(2) : "Negative result (A < B)";
+  if (op === "mul") return (x * y).toString(2);
+  return "Quotient = " + Math.floor(x / y).toString(2) + ", Remainder = " + (x % y).toString(2);
+}
+
+function runTests() {
+  let html = "<tr><th>#</th><th>Test</th><th>Machine output</th><th>Expected</th><th>Steps</th><th>Result</th></tr>";
+  TESTS.forEach(([op, a, b], i) => {
+    const out = compute(op, a, b);
+    const exp = expected(op, parseInt(a, 2), parseInt(b, 2));
+    const ok = out.answer === exp;
+    html += "<tr><td>" + (i + 1) + "</td><td>" + a + " " + SYMBOL[op] + " " + b + "</td><td>" + out.answer +
+            "</td><td>" + exp + "</td><td>" + out.steps + '</td><td class="' + (ok ? "pass" : "fail") + '">' +
+            (ok ? "PASS" : "FAIL") + "</td></tr>";
+  });
+  $("tests").innerHTML = html;
+}
+
+/* ---------- 7. BUTTONS ---------- */
+$("load").onclick = load;
+$("next").onclick = () => { stop(); next(); };
+$("back").onclick = () => { stop(); back(); };
+$("run").onclick = run;
+$("end").onclick = () => { stop(); pos = frames.length - 1; show(); };
+$("reset").onclick = () => { stop(); pos = 0; show(); };
+$("op").onchange = () => showFormal($("op").value);
+$("test").onclick = runTests;
+
+showFormal("add");
+load();
+
+</script>
+</body>
+</html>
